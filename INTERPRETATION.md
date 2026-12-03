@@ -34,10 +34,25 @@ Your baseline/expectation and what the bot found:
 
 **Expectation:** the company is closed, so a holiday should look like a normal closed day. I used the average Sunday (717 attempts) as the "closed" baseline and the average of the same weekday on non-holiday dates (about 8,095 for a Monday, 8,004 for a Thursday) as the "open" baseline, so a holiday should be far below the open baseline and at or below the Sunday one.
 
-**What the bot found:** Memorial Day (164 attempts), Labor Day (169) and Thanksgiving (180) all match that expectation: each is about 2% of a normal same-weekday and only 23–25% of a normal Sunday. Independence Day does not: 8,533 attempts, 105% of a normal Monday. 8,445 of them are on the single username `EJeanneau51`: 8,444 failed attempts from North Korea between 04:11 and 08:24 from 101 different IP addresses. Without that user, July 4 had 88 attempts, in line with the other holidays. That burst is also why `EJeanneau51` ranked second on the Part 3 failure-rate list. Memorial Day is also one of the 13 dates with missing LogEntry numbers from Part 4.
+**What the bot found:** Memorial Day (164 attempts), Labor Day (169) and Thanksgiving (180) all match that expectation: each is about 2% of a normal same-weekday and only 23–25% of a normal Sunday. Independence Day does not: 8,533 attempts, 105% of a normal Monday. 8,445 of them are on the single username `EJeanneau51`: 8,444 failed attempts from North Korea between 04:11 and 06:31 from 100 IP addresses (all in 175.45.176.x), plus one successful login at 08:24 from a US IP in Illinois. Without that user, July 4 had 88 attempts, in line with the other holidays. That burst is also why `EJeanneau51` ranked second on the Part 3 failure-rate list. Memorial Day is also one of the 13 dates with missing LogEntry numbers from Part 4.
 
 The agent's take:
-- Agent's answer: [paste it]
+- Agent's answer:
+
+  > Independence Day (July 4) doesn't match. The other three holidays had 164–180 logins, about 2% of a normal weekday. July 4 had 8,533, which is 105% of a normal Monday and more than a regular workday. That spike isn't employees working the holiday:
+  >
+  > * One account made almost all of it. EJeanneau51 (Evyn Jeanneau, a current employee hired in 2010) had 8,445 attempts. Without that account, July 4 had only 88 logins, actually quieter than the other holidays.
+  > * It looks like an automated password-guessing attack from North Korea. I checked the raw log: 8,444 failed attempts came from North Korea between 04:11 and 06:31, about one per second. They used 101 IP addresses, all in the same 175.45.176.x range.
+  > * None of the North Korea attempts got in. The account's only success that day was at 08:24 from a US IP in Illinois, which looks like the real employee logging in later.
+  >
+  > What I'd investigate:
+  >
+  > 1. Why the account never locked. The account wasn't locked after thousands of failures in a row. Whether the system has a lockout control at all is likely the main audit finding.
+  > 2. Whether the 08:24 success was really Evyn. Compare that IP and location with the account's usual history, and check what the session did after logging in.
+  > 3. Why EJeanneau51 was targeted. Find out whether the username or password was exposed (phishing, a breach dump) and what the account can access. Have the password reset either way.
+  > 4. Whether the attacker tried anything else. Search the whole log for the 175.45.176.x range and any other North Korea traffic, to see if other accounts were tried. In this log it was only this account, on this one day.
+  > 5. What the company did about it. Look for an alert, a ticket or a block on that IP range. 8,444 failures from a sanctioned country should not have gone unnoticed.
+  > 6. A side note: EJeanneau51's last login is 2022-10-17, more than 30 days before Dec 1. So it should also show up on your Part 3 inactive-accounts list. That's worth mentioning given the attack.
 - Do you agree? [yes/no, and why or why not]
 
 ## Part 6 — Travel distance
