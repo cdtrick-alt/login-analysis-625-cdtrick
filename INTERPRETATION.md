@@ -53,7 +53,7 @@ The agent's take:
   > 4. Whether the attacker tried anything else. Search the whole log for the 175.45.176.x range and any other North Korea traffic, to see if other accounts were tried. In this log it was only this account, on this one day.
   > 5. What the company did about it. Look for an alert, a ticket or a block on that IP range. 8,444 failures from a sanctioned country should not have gone unnoticed.
   > 6. A side note: EJeanneau51's last login is 2022-10-17, more than 30 days before Dec 1. So it should also show up on your Part 3 inactive-accounts list. That's worth mentioning given the attack.
-- Do you agree? [yes/no, and why or why not]
+- Do you agree? Yes. The bot's breakdown shows July 4 is one account under attack, not people working the holiday, and the missing account lockout is the real control failure. The one correction: the attempts came from 100 IPs, not 101.
 
 ## Part 6 — Travel distance
 
