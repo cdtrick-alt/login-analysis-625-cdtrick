@@ -32,7 +32,9 @@ The agent's take:
 
 Your baseline/expectation and what the bot found:
 
-[What did you expect, and what did the bot compute?]
+**Expectation:** the company is closed, so a holiday should look like a normal closed day. I used the average Sunday (717 attempts) as the "closed" baseline and the average of the same weekday on non-holiday dates (about 8,095 for a Monday, 8,004 for a Thursday) as the "open" baseline, so a holiday should be far below the open baseline and at or below the Sunday one.
+
+**What the bot found:** Memorial Day (164 attempts), Labor Day (169) and Thanksgiving (180) all match that expectation: each is about 2% of a normal same-weekday and only 23–25% of a normal Sunday. Independence Day does not: 8,533 attempts, 105% of a normal Monday. 8,445 of them are on the single username `EJeanneau51`: 8,444 failed attempts from North Korea between 04:11 and 08:24 from 101 different IP addresses. Without that user, July 4 had 88 attempts, in line with the other holidays. That burst is also why `EJeanneau51` ranked second on the Part 3 failure-rate list. Memorial Day is also one of the 13 dates with missing LogEntry numbers from Part 4.
 
 The agent's take:
 - Agent's answer: [paste it]

@@ -427,6 +427,116 @@ def deletion_suspects(logs, employees, gap_dates):
     return lines
 
 
+HOLIDAYS = {
+    "Memorial Day": "2022-05-30",
+    "Independence Day": "2022-07-04",
+    "Labor Day": "2022-09-05",
+    "Thanksgiving": "2022-11-24",
+}
+
+
+def holiday_logins(logs):
+    """Part 5: holiday login counts vs. baselines -> holiday_summary.csv + chart.
+
+    Baselines (holidays themselves excluded from both):
+      * BaselineSameWeekday: average attempts on all other days with the same
+        weekday as the holiday (what a normal *open* day looks like).
+      * BaselineSunday: average attempts on a Sunday (what a normal *closed* day
+        looks like). Expectation: a closed holiday should look like a Sunday
+        or quieter, i.e. far below the same-weekday baseline.
+    Also breaks each holiday down by top username and country, so a single
+    user or source can't hide inside the total.
+    """
+    daily = logs.groupby("Date").size()
+    daily = daily.reindex(pd.date_range(daily.index.min(), daily.index.max()), fill_value=0)
+    hol_ts = pd.to_datetime(list(HOLIDAYS.values()))
+    normal = daily[~daily.index.isin(hol_ts)]
+    sunday_avg = normal[normal.index.dayofweek == 6].mean()
+
+    rows = []
+    for name, date in HOLIDAYS.items():
+        ts = pd.Timestamp(date)
+        day = logs[logs["Date"] == ts]
+        same = normal[normal.index.dayofweek == ts.dayofweek]
+        users = day["UserName"].value_counts()
+        countries = day["Country"].value_counts()
+        top_user = users.index[0] if len(users) else ""
+        rest = len(day) - (users.iloc[0] if len(users) else 0)
+        rows.append({
+            "Holiday": name,
+            "Date": date,
+            "DayOfWeek": ts.day_name(),
+            "ActualLogins": len(day),
+            "Successful": int((day["LoginSuccess"] == "Success").sum()),
+            "Failed": int((day["LoginSuccess"] == "Failure").sum()),
+            "DistinctUsers": day["UserName"].nunique(),
+            "BaselineSameWeekdayAvg": round(same.mean(), 1),
+            "BaselineSameWeekdayDays": len(same),
+            "PctOfSameWeekday": round(len(day) / same.mean() * 100, 2),
+            "BaselineSundayAvg": round(sunday_avg, 1),
+            "PctOfSunday": round(len(day) / sunday_avg * 100, 2),
+            "TopUser": top_user,
+            "TopUserAttempts": int(users.iloc[0]) if len(users) else 0,
+            "TopUserFailed": int((day.loc[day["UserName"] == top_user, "LoginSuccess"] == "Failure").sum()),
+            "TopUserCountries": "; ".join(
+                f"{c} ({n})" for c, n in day.loc[day["UserName"] == top_user, "Country"].value_counts().items()
+            ),
+            "LoginsExcludingTopUser": rest,
+            "NonUSAttempts": int((day["Country"] != "United States").sum()),
+            "Countries": "; ".join(f"{c} ({n})" for c, n in countries.items()),
+        })
+    df = pd.DataFrame(rows)
+    df.to_csv(ROOT / "holiday_summary.csv", index=False)
+
+    # Chart: grouped bars per holiday — actual vs. same-weekday baseline vs. Sunday baseline.
+    chart_name = "chart_holiday_logins.png"
+    x = range(len(df))
+    w = 0.27
+    fig, ax = plt.subplots(figsize=(9, 5))
+    series = [
+        ("Actual logins", df["ActualLogins"], "#d64545"),
+        ("Avg same weekday (normal open day)", df["BaselineSameWeekdayAvg"], "#2a6fdb"),
+        ("Avg Sunday (normal closed day)", df["BaselineSundayAvg"], "#9aa5b1"),
+    ]
+    for i, (label, vals, color) in enumerate(series):
+        bars = ax.bar([p + (i - 1) * w for p in x], vals, w, label=label, color=color)
+        ax.bar_label(bars, labels=[f"{v:,.0f}" for v in vals], padding=2, fontsize=8)
+    ax.set_xticks(list(x))
+    ax.set_xticklabels([f"{h}\n{d}" for h, d in zip(df["Holiday"], df["Date"])])
+    ax.set_ylabel("Login attempts")
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.set_title("Holiday logins vs. baselines", pad=34)
+    ax.legend(frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=3, fontsize=9)
+    ax.set_ylim(0, max(df["ActualLogins"].max(), df["BaselineSameWeekdayAvg"].max()) * 1.1)
+    ax.spines[["top", "right"]].set_visible(False)
+    fig.tight_layout()
+    fig.savefig(ROOT / chart_name, dpi=150)
+    plt.close(fig)
+
+    table = df[["Holiday", "Date", "DayOfWeek", "ActualLogins", "Successful", "Failed", "DistinctUsers",
+                "BaselineSameWeekdayAvg", "PctOfSameWeekday", "BaselineSundayAvg", "PctOfSunday"]].copy()
+    table["ActualLogins"] = table["ActualLogins"].map("{:,}".format)
+    breakdown = df[["Holiday", "TopUser", "TopUserAttempts", "TopUserFailed", "TopUserCountries",
+                    "LoginsExcludingTopUser", "NonUSAttempts"]]
+    return [
+        "## Part 5 — Holidays",
+        "",
+        "Expectation: the company is closed, so a holiday should look like a normal closed day "
+        f"(the average Sunday, {sunday_avg:,.1f} attempts) or quieter, far below a normal open day "
+        "with the same weekday. Both baselines exclude the four holidays. Full results: "
+        "[`holiday_summary.csv`](holiday_summary.csv).",
+        "",
+        *md_table(table),
+        "",
+        "Breakdown by top username and country on each holiday:",
+        "",
+        *md_table(breakdown),
+        "",
+        f"![Holiday logins vs. same-weekday and Sunday baselines]({chart_name})",
+        "",
+    ]
+
+
 def main():
     logs, employees = load_data()
     lines = ["# FACTS", "", "_Generated by `bot.py` — do not edit by hand. Rerun `python3 bot.py` to refresh._", ""]
@@ -439,6 +549,7 @@ def main():
     part4, gap_dates = missing_log_entries(logs)
     lines += part4
     lines += deletion_suspects(logs, employees, gap_dates)
+    lines += holiday_logins(logs)
     FACTS_PATH.write_text("\n".join(lines))
     print(f"Wrote {FACTS_PATH}")
 

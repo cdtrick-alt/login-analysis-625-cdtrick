@@ -217,3 +217,25 @@ Test: users who log in on at least half of ordinary weekdays, but have **zero** 
 Time-of-day check: the hour-of-day profile of the gaps correlates **0.99** with DSketch54's own login hours, vs. 0.54 with all users' login hours. 1 of 418 gaps fall before 11:00; 0 of DSketch54's 4,213 logins do.
 
 ![Hour-of-day profile of the gaps vs. DSketch54's logins](chart_gap_hour_profile.png)
+
+## Part 5 — Holidays
+
+Expectation: the company is closed, so a holiday should look like a normal closed day (the average Sunday, 717.2 attempts) or quieter, far below a normal open day with the same weekday. Both baselines exclude the four holidays. Full results: [`holiday_summary.csv`](holiday_summary.csv).
+
+| Holiday | Date | DayOfWeek | ActualLogins | Successful | Failed | DistinctUsers | BaselineSameWeekdayAvg | PctOfSameWeekday | BaselineSundayAvg | PctOfSunday |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Memorial Day | 2022-05-30 | Monday | 164 | 134 | 30 | 114 | 8094.8 | 2.03 | 717.2 | 22.87 |
+| Independence Day | 2022-07-04 | Monday | 8,533 | 75 | 8458 | 73 | 8094.8 | 105.41 | 717.2 | 1189.72 |
+| Labor Day | 2022-09-05 | Monday | 169 | 139 | 30 | 119 | 8094.8 | 2.09 | 717.2 | 23.56 |
+| Thanksgiving | 2022-11-24 | Thursday | 180 | 139 | 41 | 124 | 8003.7 | 2.25 | 717.2 | 25.1 |
+
+Breakdown by top username and country on each holiday:
+
+| Holiday | TopUser | TopUserAttempts | TopUserFailed | TopUserCountries | LoginsExcludingTopUser | NonUSAttempts |
+|---|---|---|---|---|---|---|
+| Memorial Day | JMace47 | 6 | 1 | United States (6) | 158 | 0 |
+| Independence Day | EJeanneau51 | 8445 | 8444 | North Korea (8444); United States (1) | 88 | 8444 |
+| Labor Day | SBenito53 | 5 | 1 | United States (5) | 164 | 0 |
+| Thanksgiving | GWhitelock12 | 5 | 1 | United States (5) | 175 | 0 |
+
+![Holiday logins vs. same-weekday and Sunday baselines](chart_holiday_logins.png)
