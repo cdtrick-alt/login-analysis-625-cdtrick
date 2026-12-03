@@ -239,3 +239,43 @@ Breakdown by top username and country on each holiday:
 | Thanksgiving | GWhitelock12 | 5 | 1 | United States (5) | 175 | 0 |
 
 ![Holiday logins vs. same-weekday and Sunday baselines](chart_holiday_logins.png)
+
+## Part 6 — Travel distance
+
+Method: U.S. logins only. For each username, every login is compared with that user's previous U.S. login (1,281,988 pairs). Distance is the great-circle (haversine) distance between the two lat/long points, and implied speed = distance ÷ elapsed time.
+
+Expectation and rule: employees mostly drive around their own region, with an occasional flight. A pair is flagged if the two logins are at least **100 miles** apart (below that, IP-geolocation noise dominates) **and** either it would need more than **75 mph** door to door (`TooFastToDrive`: can't have been driven) or it is **1,000+ miles** (`FlightDistance`: a flight between two logins).
+
+No pair in the data would need more than 219 mph, so no pair is physically impossible even by jet.
+
+**67 pairs flagged; 0 of them on the same day.** Full list: [`distance_flags.csv`](distance_flags.csv).
+
+| FlagReason | Pairs |
+|---|---|
+| TooFastToDrive; FlightDistance | 44 |
+| FlightDistance | 23 |
+
+Flagged pairs by user:
+
+| UserName | FlaggedPairs | SameDay | Route | MedianMiles | MinHours | MaxMPH |
+|---|---|---|---|---|---|---|
+| MPiddlesden66 | 67 | 0 | California ↔ Illinois | 1782.4 | 8.123 | 219.4 |
+
+First 10 flagged pairs:
+
+| UserName | PrevTimestamp | PrevState | Timestamp | State | DistanceMiles | ElapsedHours | ImpliedMPH | SameDay | FlagReason |
+|---|---|---|---|---|---|---|---|---|---|
+| MPiddlesden66 | 2022-05-02 15:47:44 | California | 2022-05-03 08:01:30 | Illinois | 1788.4 | 16.229 | 110.2 | False | TooFastToDrive; FlightDistance |
+| MPiddlesden66 | 2022-05-04 19:41:31 | Illinois | 2022-05-05 07:51:04 | California | 1782.4 | 12.159 | 146.6 | False | TooFastToDrive; FlightDistance |
+| MPiddlesden66 | 2022-05-05 19:00:59 | California | 2022-05-06 07:49:47 | Illinois | 1782.4 | 12.813 | 139.1 | False | TooFastToDrive; FlightDistance |
+| MPiddlesden66 | 2022-05-06 12:46:46 | Illinois | 2022-05-09 07:57:31 | California | 1765.1 | 67.179 | 26.3 | False | FlightDistance |
+| MPiddlesden66 | 2022-05-09 21:48:29 | California | 2022-05-11 08:00:26 | Illinois | 1765.1 | 34.199 | 51.6 | False | FlightDistance |
+| MPiddlesden66 | 2022-05-11 14:11:56 | Illinois | 2022-05-12 08:08:11 | California | 1761.8 | 17.938 | 98.2 | False | TooFastToDrive; FlightDistance |
+| MPiddlesden66 | 2022-05-12 19:28:20 | California | 2022-05-13 07:54:14 | Illinois | 1761.8 | 12.432 | 141.7 | False | TooFastToDrive; FlightDistance |
+| MPiddlesden66 | 2022-05-23 11:21:29 | Illinois | 2022-05-24 07:53:58 | California | 1782.4 | 20.541 | 86.8 | False | TooFastToDrive; FlightDistance |
+| MPiddlesden66 | 2022-05-30 12:07:16 | California | 2022-06-01 07:48:58 | Illinois | 1782.4 | 43.695 | 40.8 | False | FlightDistance |
+| MPiddlesden66 | 2022-06-01 15:57:26 | Illinois | 2022-06-02 08:07:22 | California | 1766.3 | 16.166 | 109.3 | False | TooFastToDrive; FlightDistance |
+
+Not flagged, but explained: 660 pairs of 100+ miles involve the point (38.0, -97.0), the default location IP-geolocation services give when they only know "somewhere in the U.S." (it is in Kansas). Those jumps are imprecise location data, not travel, and none needs more than 61 mph.
+
+![Distance vs. time between consecutive U.S. logins; flagged pairs in red](chart_travel_distance.png)

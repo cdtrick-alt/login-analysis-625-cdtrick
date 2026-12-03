@@ -82,7 +82,9 @@ The agent's take:
 
 Your threshold and what the bot flagged:
 
-[What threshold or rule did you use, and how many pairs did it flag?]
+**Expectation and rule:** using U.S. logins only, I compared each login with the same user's previous U.S. login and measured the straight-line (great-circle) distance between them, the hours in between, and the speed someone would need to travel to make both in person. I expect employees to move around their own region by car, with an occasional flight. A pair is flagged if the logins are at least 100 miles apart (below that, the imprecision of IP-based location dominates) **and** either it would need more than 75 mph door to door, so it couldn't have been driven, or it is 1,000+ miles, so it needs a flight between two logins.
+
+**What the bot flagged:** 67 pairs, **0 of them on the same day**, all from one user: `MPiddlesden66`, alternating between Champaign, Illinois and Santa Barbara, California (about 1,780 miles) 67 times between May and November. Most switches happen overnight (about 8–16 hours apart). 44 pairs would need more than 75 mph and 23 are flagged on distance alone. No pair in the whole data set would need more than 219 mph, so nothing is physically impossible by plane. What's unreasonable is the pattern: a cross-country round trip roughly every week, usually on a red-eye. The bot also explains, without flagging, 660 jumps of about 492 miles: they involve the point (38.0, −97.0) in Kansas, the default location IP-geolocation services assign when they only know "somewhere in the U.S.", so they're location noise, not travel.
 
 The agent's take:
 - Agent's answer: [paste it]

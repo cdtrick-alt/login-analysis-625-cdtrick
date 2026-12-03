@@ -11,6 +11,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent
@@ -537,6 +538,169 @@ def holiday_logins(logs):
     ]
 
 
+EARTH_RADIUS_MI = 3958.8
+MIN_FLAG_MILES = 100       # below this, location noise (IP geolocation) dominates
+MAX_DRIVE_MPH = 75         # faster than this door-to-door means it can't have been driven
+FLIGHT_ONLY_MILES = 1000   # a trip this long between two logins means a flight every time
+GEO_DEFAULT_POINT = (38.0, -97.0)  # IP-geolocation "somewhere in the U.S." default
+
+
+def haversine_miles(lat1, lon1, lat2, lon2):
+    """Great-circle distance in miles between two lat/long points (vectorised)."""
+    lat1, lon1, lat2, lon2 = (np.radians(v) for v in (lat1, lon1, lat2, lon2))
+    a = np.sin((lat2 - lat1) / 2) ** 2 + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2
+    return 2 * EARTH_RADIUS_MI * np.arcsin(np.sqrt(a))
+
+
+def travel_distance_flags(logs):
+    """Part 6: consecutive U.S. logins by the same user that imply unreasonable travel.
+
+    For each username, U.S. logins only, sorted by timestamp, each login is compared with
+    that user's previous login: great-circle distance (haversine), elapsed time, and the
+    speed someone would need to travel to make both logins in person.
+
+    Expectation: employees drive around their region; an occasional flight is possible.
+    A pair is flagged if it is at least MIN_FLAG_MILES apart AND either
+      * TooFastToDrive: implied speed > MAX_DRIVE_MPH, or
+      * FlightDistance: distance >= FLIGHT_ONLY_MILES (a flight between two logins).
+    """
+    us = logs[logs["Country"] == "United States"].copy()
+    us["Timestamp"] = pd.to_datetime(us["Date"].dt.strftime("%Y-%m-%d") + " " + us["LoginTime"])
+    us = us.sort_values(["UserName", "Timestamp", "LogEntry"])
+    prev = us.groupby("UserName")[["LogEntry", "Timestamp", "IPAddress", "Latitude", "Longitude", "State"]].shift()
+    pairs = pd.DataFrame({
+        "UserName": us["UserName"],
+        "PrevLogEntry": prev["LogEntry"],
+        "PrevTimestamp": prev["Timestamp"],
+        "PrevIPAddress": prev["IPAddress"],
+        "PrevState": prev["State"],
+        "PrevLatitude": prev["Latitude"],
+        "PrevLongitude": prev["Longitude"],
+        "LogEntry": us["LogEntry"],
+        "Timestamp": us["Timestamp"],
+        "IPAddress": us["IPAddress"],
+        "State": us["State"],
+        "Latitude": us["Latitude"],
+        "Longitude": us["Longitude"],
+        "LoginSuccess": us["LoginSuccess"],
+    }).dropna(subset=["PrevLogEntry"])
+    pairs["PrevLogEntry"] = pairs["PrevLogEntry"].astype(int)
+    pairs["DistanceMiles"] = haversine_miles(
+        pairs["PrevLatitude"], pairs["PrevLongitude"], pairs["Latitude"], pairs["Longitude"]
+    ).round(1)
+    pairs["ElapsedHours"] = ((pairs["Timestamp"] - pairs["PrevTimestamp"]).dt.total_seconds() / 3600).round(3)
+    pairs["ImpliedMPH"] = (pairs["DistanceMiles"] / pairs["ElapsedHours"].where(pairs["ElapsedHours"] > 0)).round(1)
+    pairs["SameDay"] = pairs["Timestamp"].dt.date == pairs["PrevTimestamp"].dt.date
+    lat0, lon0 = GEO_DEFAULT_POINT
+    pairs["UsesGeoDefaultPoint"] = (
+        ((pairs["Latitude"] == lat0) & (pairs["Longitude"] == lon0))
+        | ((pairs["PrevLatitude"] == lat0) & (pairs["PrevLongitude"] == lon0))
+    )
+
+    far = pairs["DistanceMiles"] >= MIN_FLAG_MILES
+    too_fast = far & ((pairs["ImpliedMPH"] > MAX_DRIVE_MPH) | (pairs["ElapsedHours"] <= 0))
+    flight = far & (pairs["DistanceMiles"] >= FLIGHT_ONLY_MILES)
+    flagged = pairs[too_fast | flight].copy()
+    flagged["FlagReason"] = [
+        "; ".join(r for r, on in (("TooFastToDrive", a), ("FlightDistance", b)) if on)
+        for a, b in zip(too_fast[too_fast | flight], flight[too_fast | flight])
+    ]
+    flagged = flagged.sort_values(["UserName", "Timestamp"])
+    out = flagged.copy()
+    out["PrevTimestamp"] = out["PrevTimestamp"].dt.strftime("%Y-%m-%d %H:%M:%S")
+    out["Timestamp"] = out["Timestamp"].dt.strftime("%Y-%m-%d %H:%M:%S")
+    out = out[["UserName", "PrevLogEntry", "PrevTimestamp", "PrevIPAddress", "PrevState", "PrevLatitude",
+               "PrevLongitude", "LogEntry", "Timestamp", "IPAddress", "State", "Latitude", "Longitude",
+               "LoginSuccess", "DistanceMiles", "ElapsedHours", "ImpliedMPH", "SameDay", "FlagReason"]]
+    out.to_csv(ROOT / "distance_flags.csv", index=False)
+
+    # Chart: every U.S. pair that moved >= 1 mile, elapsed time (log) vs. distance.
+    # Reference lines for driving speed and jet speed; flagged pairs in red.
+    chart_name = "chart_travel_distance.png"
+    moved = pairs[(pairs["DistanceMiles"] >= 1) & (pairs["ElapsedHours"] > 0)]
+    normal = moved[~moved.index.isin(flagged.index)]
+    geo = normal[normal["UsesGeoDefaultPoint"]]
+    other = normal[~normal["UsesGeoDefaultPoint"]]
+    fig, ax = plt.subplots(figsize=(9, 5.5))
+    ax.scatter(other["ElapsedHours"], other["DistanceMiles"], s=4, color="#9aa5b1", alpha=0.35,
+               label=f"Not flagged ({len(other):,})", rasterized=True)
+    ax.scatter(geo["ElapsedHours"], geo["DistanceMiles"], s=6, color="#e0a030", alpha=0.6,
+               label=f"Not flagged, uses geolocation default point ({len(geo):,})", rasterized=True)
+    fl = flagged[flagged["ElapsedHours"] > 0]
+    ax.scatter(fl["ElapsedHours"], fl["DistanceMiles"], s=22, color="#d64545", edgecolor="white", linewidth=0.4,
+               label=f"Flagged ({len(flagged):,})", zorder=3)
+    hrs = np.logspace(np.log10(moved["ElapsedHours"].min()), np.log10(moved["ElapsedHours"].max()), 200)
+    ax.plot(hrs, MAX_DRIVE_MPH * hrs, "--", color="#333", linewidth=1)
+    ax.text(1900 / MAX_DRIVE_MPH * 1.06, 1900, f"{MAX_DRIVE_MPH} mph: left of this line can't be driven",
+            fontsize=8, color="#333", ha="left", va="center")
+    ax.axhline(FLIGHT_ONLY_MILES, color="#d64545", linewidth=0.8, linestyle=":")
+    ax.text(hrs.max(), FLIGHT_ONLY_MILES * 1.02, f"{FLIGHT_ONLY_MILES:,} mi: flight distance",
+            fontsize=8, color="#d64545", ha="right")
+    ax.axhline(MIN_FLAG_MILES, color="#999", linewidth=0.8)
+    ax.text(hrs.max(), MIN_FLAG_MILES * 1.04, f"{MIN_FLAG_MILES} mi minimum", fontsize=8, color="#777", ha="right")
+    ax.set_xscale("log")
+    ax.set_ylim(0, 2000)
+    ax.set_xlabel("Hours since the user's previous U.S. login (log scale)")
+    ax.set_ylabel("Distance from previous login (miles)")
+    ax.set_title("Distance vs. time between consecutive U.S. logins by the same user")
+    ax.legend(frameon=False, fontsize=8, loc="center right", bbox_to_anchor=(1.0, 0.62))
+    ax.spines[["top", "right"]].set_visible(False)
+    fig.tight_layout()
+    fig.savefig(ROOT / chart_name, dpi=150)
+    plt.close(fig)
+
+    by_user = (
+        flagged.groupby("UserName")
+        .agg(FlaggedPairs=("LogEntry", "size"), SameDay=("SameDay", "sum"),
+             Route=("State", lambda s: " ↔ ".join(sorted(set(s) | set(flagged.loc[s.index, "PrevState"])))),
+             MedianMiles=("DistanceMiles", "median"), MinHours=("ElapsedHours", "min"),
+             MaxMPH=("ImpliedMPH", "max"))
+        .reset_index()
+    )
+    by_user["SameDay"] = by_user["SameDay"].astype(int)
+    by_reason = flagged["FlagReason"].value_counts().rename_axis("FlagReason").reset_index(name="Pairs")
+    geo_far = pairs[far & pairs["UsesGeoDefaultPoint"]]
+    preview = out.head(10)[["UserName", "PrevTimestamp", "PrevState", "Timestamp", "State",
+                            "DistanceMiles", "ElapsedHours", "ImpliedMPH", "SameDay", "FlagReason"]]
+    return [
+        "## Part 6 — Travel distance",
+        "",
+        f"Method: U.S. logins only. For each username, every login is compared with that user's previous "
+        f"U.S. login ({len(pairs):,} pairs). Distance is the great-circle (haversine) distance between the "
+        "two lat/long points, and implied speed = distance ÷ elapsed time.",
+        "",
+        f"Expectation and rule: employees mostly drive around their own region, with an occasional flight. "
+        f"A pair is flagged if the two logins are at least **{MIN_FLAG_MILES} miles** apart (below that, "
+        f"IP-geolocation noise dominates) **and** either it would need more than **{MAX_DRIVE_MPH} mph** "
+        f"door to door (`TooFastToDrive`: can't have been driven) or it is **{FLIGHT_ONLY_MILES:,}+ miles** "
+        f"(`FlightDistance`: a flight between two logins).",
+        "",
+        f"No pair in the data would need more than {pairs['ImpliedMPH'].max():,.0f} mph, so no pair is "
+        "physically impossible even by jet.",
+        "",
+        f"**{len(flagged):,} pairs flagged; {int(flagged['SameDay'].sum()):,} of them on the same day.** "
+        f"Full list: [`distance_flags.csv`](distance_flags.csv).",
+        "",
+        *md_table(by_reason),
+        "",
+        "Flagged pairs by user:",
+        "",
+        *md_table(by_user),
+        "",
+        "First 10 flagged pairs:",
+        "",
+        *md_table(preview),
+        "",
+        f"Not flagged, but explained: {len(geo_far):,} pairs of {MIN_FLAG_MILES}+ miles involve the point "
+        f"({GEO_DEFAULT_POINT[0]}, {GEO_DEFAULT_POINT[1]}), the default location IP-geolocation services give "
+        "when they only know \"somewhere in the U.S.\" (it is in Kansas). Those jumps are imprecise location "
+        f"data, not travel, and none needs more than {geo_far['ImpliedMPH'].max():.0f} mph.",
+        "",
+        f"![Distance vs. time between consecutive U.S. logins; flagged pairs in red]({chart_name})",
+        "",
+    ]
+
+
 def main():
     logs, employees = load_data()
     lines = ["# FACTS", "", "_Generated by `bot.py` — do not edit by hand. Rerun `python3 bot.py` to refresh._", ""]
@@ -550,6 +714,7 @@ def main():
     lines += part4
     lines += deletion_suspects(logs, employees, gap_dates)
     lines += holiday_logins(logs)
+    lines += travel_distance_flags(logs)
     FACTS_PATH.write_text("\n".join(lines))
     print(f"Wrote {FACTS_PATH}")
 
