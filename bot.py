@@ -101,10 +101,223 @@ def basic_login_facts(logs, employees):
     return lines
 
 
+def md_table(df, max_rows=None):
+    """Render a DataFrame as a markdown table (optionally truncated)."""
+    shown = df if max_rows is None else df.head(max_rows)
+    out = ["| " + " | ".join(shown.columns) + " |", "|" + "---|" * len(shown.columns)]
+    for row in shown.itertuples(index=False):
+        out.append("| " + " | ".join("" if pd.isna(v) else str(v) for v in row) + " |")
+    if max_rows is not None and len(df) > max_rows:
+        out.append("")
+        out.append(f"_…{len(df) - max_rows:,} more rows not shown._")
+    return out
+
+
+def fmt_date(s):
+    return s.dt.strftime("%Y-%m-%d")
+
+
+def employee_login_counts(logs, employees):
+    """Part 3: per-employee successful/failed login totals -> employee_logins.csv.
+
+    Left join from the employee roster so every employee appears. An employee
+    with no log rows genuinely has zero logins, so 0 is the correct count here
+    (the count of an empty set), not a stand-in for an unknown value.
+    """
+    counts = (
+        logs.assign(
+            Succ=(logs["LoginSuccess"] == "Success").astype(int),
+            Fail=(logs["LoginSuccess"] == "Failure").astype(int),
+        )
+        .groupby("UserName")[["Succ", "Fail"]]
+        .sum()
+    )
+    df = employees[["UserName", "FirstName", "LastName"]].merge(
+        counts, left_on="UserName", right_index=True, how="left"
+    )
+    df["EmployeeName"] = df["FirstName"] + " " + df["LastName"]
+    df["SuccessfulLogins"] = df["Succ"].fillna(0).astype(int)
+    df["FailedLogins"] = df["Fail"].fillna(0).astype(int)
+    df = df[["UserName", "EmployeeName", "SuccessfulLogins", "FailedLogins"]].sort_values(
+        ["SuccessfulLogins", "UserName"], ascending=[False, True]
+    )
+    df.to_csv(ROOT / "employee_logins.csv", index=False)
+
+    with_logins = (df["SuccessfulLogins"] + df["FailedLogins"] > 0).sum()
+    return [
+        "## Part 3 — Employee logins and anomalies",
+        "",
+        "### Logins per employee",
+        "",
+        f"`employee_logins.csv` written: **{len(df):,} rows** (one per employee in "
+        f"`employee_data.csv`). {with_logins:,} employees have at least one login attempt; "
+        f"{len(df) - with_logins:,} have none (shown as 0 successful / 0 failed).",
+        "",
+        "Top 10 by successful logins:",
+        "",
+        *md_table(df, 10),
+        "",
+    ]
+
+
+def username_failure_rates(logs, employees):
+    """Part 3: failure rate for every username in the log (employee or not) + chart."""
+    g = logs.groupby("UserName")["LoginSuccess"].agg(
+        TotalAttempts="size", FailedLogins=lambda s: (s == "Failure").sum()
+    )
+    g["FailureRate"] = g["FailedLogins"] / g["TotalAttempts"]
+    g["OnEmployeeRoster"] = g.index.isin(employees["UserName"])
+    g = g.sort_values(["FailureRate", "TotalAttempts"], ascending=[False, False]).reset_index()
+
+    top = g.head(15).copy()
+    shown = top.assign(
+        FailureRate=(top["FailureRate"] * 100).map("{:.2f}%".format),
+        OnEmployeeRoster=top["OnEmployeeRoster"].map({True: "Yes", False: "**No**"}),
+    )
+
+    # Chart: horizontal bars of the top 15, non-roster usernames highlighted,
+    # with the overall failure rate as a reference line.
+    overall = (logs["LoginSuccess"] == "Failure").mean()
+    chart_name = "chart_username_failure_rates.png"
+    plot = top.iloc[::-1]
+    colors = ["#d64545" if not r else "#2a6fdb" for r in plot["OnEmployeeRoster"]]
+    fig, ax = plt.subplots(figsize=(9, 6))
+    bars = ax.barh(plot["UserName"], plot["FailureRate"] * 100, color=colors)
+    ax.bar_label(
+        bars,
+        labels=[f"{r * 100:.1f}%  ({n:,} attempts)" for r, n in zip(plot["FailureRate"], plot["TotalAttempts"])],
+        padding=3, fontsize=8,
+    )
+    ax.axvline(overall * 100, color="#555", linestyle="--", linewidth=1)
+    ax.text(overall * 100 + 0.8, -0.9, f"overall {overall * 100:.1f}%", fontsize=8, color="#555")
+    ax.set_xlim(0, 125)
+    ax.set_xlabel("Failure rate (%)")
+    ax.set_title("Top 15 usernames by login failure rate\n(red = not on employee roster)")
+    ax.spines[["top", "right"]].set_visible(False)
+    fig.tight_layout()
+    fig.savefig(ROOT / chart_name, dpi=150)
+    plt.close(fig)
+
+    return [
+        "### Username failure rates (all usernames in the log)",
+        "",
+        f"{len(g):,} distinct usernames appear in the log. Top 15 by failure rate "
+        f"(failed ÷ total attempts):",
+        "",
+        *md_table(shown),
+        "",
+        f"![Top 15 usernames by failure rate; non-roster usernames in red]({chart_name})",
+        "",
+    ]
+
+
+def post_termination_logins(logs, employees):
+    """Part 3: logins dated one or more days after the employee's EndDate.
+
+    Employees with a blank EndDate (still employed) are excluded: a missing
+    termination date means "not terminated", not some date to compare against.
+    """
+    terminated = employees[employees["EndDate"].notna()]
+    df = logs.merge(terminated, on="UserName", how="inner")
+    df = df[(df["Date"] - df["EndDate"]).dt.days >= 1].copy()
+    df["EmployeeName"] = df["FirstName"] + " " + df["LastName"]
+    df["EndDate"] = fmt_date(df["EndDate"])
+    df["LoginDate"] = fmt_date(df["Date"])
+    df = df[["LogEntry", "EmployeeName", "EndDate", "LoginDate", "LoginSuccess"]].sort_values("LogEntry")
+
+    df.to_csv(ROOT / "post_termination_logins.csv", index=False)
+    lines = ["### Logins after termination", ""]
+    if df.empty:
+        lines += ["No logins dated one or more days after the employee's EndDate.", ""]
+        return lines
+    by_emp = (
+        df.groupby(["EmployeeName", "EndDate"])["LoginSuccess"]
+        .agg(Attempts="size", Successful=lambda s: (s == "Success").sum())
+        .reset_index()
+    )
+    lines += [
+        f"**{len(df):,} login attempts** dated ≥1 day after EndDate, across "
+        f"**{df['EmployeeName'].nunique()} employee(s)** "
+        f"({(df['LoginSuccess'] == 'Success').sum():,} successful, "
+        f"{(df['LoginSuccess'] == 'Failure').sum():,} failed).",
+        "",
+        "Summary by employee:",
+        "",
+        *md_table(by_emp),
+        "",
+        f"Full list of all {len(df):,} rows (sorted by LogEntry) saved to "
+        f"[`post_termination_logins.csv`](post_termination_logins.csv). First 25:",
+        "",
+        *md_table(df, 25),
+        "",
+    ]
+    return lines
+
+
+AS_OF = pd.Timestamp("2022-12-01")
+
+
+def inactive_accounts(logs, employees):
+    """Part 3: active (non-terminated) employees with no login for 30+ days as of AS_OF.
+
+    "Not terminated" = blank EndDate, or an EndDate after AS_OF. Employees with no
+    logins at all are excluded (they have no last-login date to measure from).
+    """
+    active = employees[employees["EndDate"].isna() | (employees["EndDate"] > AS_OF)]
+    last = logs[logs["UserName"].isin(active["UserName"])].groupby("UserName")["Date"].max()
+    df = last.rename("LastLoginDate").reset_index()
+    df["TimeToLogin"] = (AS_OF - df["LastLoginDate"]).dt.days
+    df = df[df["TimeToLogin"] >= 30].sort_values("TimeToLogin", ascending=False)
+    df["LastLoginDate"] = fmt_date(df["LastLoginDate"])
+
+    lines = [
+        "### Inactive accounts (not terminated, no login for 30+ days as of 2022-12-01)",
+        "",
+        f"Of {len(last):,} non-terminated employees with at least one login, "
+        f"**{len(df):,}** last logged in 30 or more days before 2022-12-01.",
+        "",
+    ]
+    if not df.empty:
+        lines += [*md_table(df), ""]
+    return lines
+
+
+def non_employee_logins(logs, employees):
+    """Part 3: attempts whose username is not in the employee file."""
+    df = logs[~logs["UserName"].isin(employees["UserName"])]
+    succ = (df["LoginSuccess"] == "Success").sum()
+    fail = (df["LoginSuccess"] == "Failure").sum()
+    users = df["UserName"].value_counts()
+    by_country = (
+        df[df["LoginSuccess"] == "Failure"]["Country"].value_counts()
+        .rename_axis("Country").reset_index(name="FailedAttempts")
+    )
+    by_country["Share"] = (by_country["FailedAttempts"] / max(fail, 1) * 100).map("{:.2f}%".format)
+    return [
+        "### Logins by usernames not in the employee file",
+        "",
+        f"**{len(df):,} login attempts** use a username not in `employee_data.csv` "
+        f"({len(users)} distinct username(s): {', '.join(f'`{u}` ({n:,})' for u, n in users.items())}).",
+        "",
+        f"- Successful: **{succ:,}**",
+        f"- Failed: **{fail:,}**",
+        "",
+        "Failed non-employee attempts by country:",
+        "",
+        *md_table(by_country),
+        "",
+    ]
+
+
 def main():
     logs, employees = load_data()
     lines = ["# FACTS", "", "_Generated by `bot.py` — do not edit by hand. Rerun `python3 bot.py` to refresh._", ""]
     lines += basic_login_facts(logs, employees)
+    lines += employee_login_counts(logs, employees)
+    lines += username_failure_rates(logs, employees)
+    lines += post_termination_logins(logs, employees)
+    lines += inactive_accounts(logs, employees)
+    lines += non_employee_logins(logs, employees)
     FACTS_PATH.write_text("\n".join(lines))
     print(f"Wrote {FACTS_PATH}")
 
