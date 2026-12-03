@@ -181,3 +181,39 @@ Failed non-employee attempts by country:
 | Vietnam | 1 | 0.08% |
 | Denmark | 1 | 0.08% |
 | Philippines | 1 | 0.08% |
+
+## Part 4 — Data integrity
+
+### Missing LogEntry numbers
+
+LogEntry runs from 5,042,020 to 6,334,638 (1,292,619 numbers) but only 1,292,180 rows are present. **439 LogEntry numbers are missing**, in 418 separate gaps. Full list: [`missing_log_entries.csv`](missing_log_entries.csv).
+
+The gaps are confined to 13 dates:
+
+| Date | DayOfWeek | Gaps | MissingEntries |
+|---|---|---|---|
+| 2022-05-28 | Saturday | 34 | 36 |
+| 2022-05-30 | Monday | 1 | 1 |
+| 2022-05-31 | Tuesday | 19 | 20 |
+| 2022-06-01 | Wednesday | 53 | 56 |
+| 2022-06-02 | Thursday | 32 | 32 |
+| 2022-06-07 | Tuesday | 31 | 32 |
+| 2022-08-02 | Tuesday | 24 | 24 |
+| 2022-08-03 | Wednesday | 42 | 44 |
+| 2022-08-04 | Thursday | 58 | 63 |
+| 2022-08-05 | Friday | 11 | 12 |
+| 2022-08-06 | Saturday | 15 | 16 |
+| 2022-08-08 | Monday | 56 | 58 |
+| 2022-08-09 | Tuesday | 42 | 45 |
+
+### Whose records were deleted?
+
+Test: users who log in on at least half of ordinary weekdays, but have **zero** attempts on all 13 gap dates. (The median such regular user was active on 9 of the 13 gap dates.)
+
+| UserName | EmployeeName | EndDate | ActiveShareOtherWeekdays | AvgAttemptsPerActiveDay | AttemptsOnGapDates |
+|---|---|---|---|---|---|
+| DSketch54 | David Sketch | (still employed) | 79.6% | 34.5 | 0 |
+
+Time-of-day check: the hour-of-day profile of the gaps correlates **0.99** with DSketch54's own login hours, vs. 0.54 with all users' login hours. 1 of 418 gaps fall before 11:00; 0 of DSketch54's 4,213 logins do.
+
+![Hour-of-day profile of the gaps vs. DSketch54's logins](chart_gap_hour_profile.png)

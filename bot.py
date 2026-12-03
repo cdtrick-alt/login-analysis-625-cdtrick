@@ -309,6 +309,124 @@ def non_employee_logins(logs, employees):
     ]
 
 
+def missing_log_entries(logs):
+    """Part 4: every LogEntry number absent from the min..max sequence -> missing_log_entries.csv."""
+    present = set(logs["LogEntry"])
+    lo, hi = logs["LogEntry"].min(), logs["LogEntry"].max()
+    missing = pd.DataFrame({"LogEntry": [i for i in range(lo, hi + 1) if i not in present]})
+    missing.to_csv(ROOT / "missing_log_entries.csv", index=False)
+
+    s = logs.sort_values("LogEntry").reset_index(drop=True)
+    after_gap = s["LogEntry"].diff() > 1
+    gap_rows = s[after_gap]
+    per_day = (
+        pd.DataFrame({"Date": fmt_date(gap_rows["Date"]), "Missing": (s["LogEntry"].diff() - 1)[after_gap].astype(int)})
+        .groupby("Date")["Missing"].agg(Gaps="size", MissingEntries="sum").reset_index()
+    )
+    per_day["DayOfWeek"] = pd.to_datetime(per_day["Date"]).dt.day_name()
+    per_day = per_day[["Date", "DayOfWeek", "Gaps", "MissingEntries"]]
+    return [
+        "## Part 4 — Data integrity",
+        "",
+        "### Missing LogEntry numbers",
+        "",
+        f"LogEntry runs from {lo:,} to {hi:,} ({hi - lo + 1:,} numbers) but only "
+        f"{len(present):,} rows are present. **{len(missing):,} LogEntry numbers are missing**, "
+        f"in {after_gap.sum()} separate gaps. Full list: "
+        f"[`missing_log_entries.csv`](missing_log_entries.csv).",
+        "",
+        f"The gaps are confined to {len(per_day)} dates:",
+        "",
+        *md_table(per_day),
+        "",
+    ], set(per_day["Date"])
+
+
+def deletion_suspects(logs, employees, gap_dates):
+    """Part 4: whose records were most likely deleted?
+
+    Approach: a deleted row leaves a hole in the sequence; if someone deleted
+    their own login records, that user should be *unusually absent* from the log
+    on exactly the days the holes occur, while the timing of the holes should
+    match that user's normal login pattern.
+
+    For every username: share of non-gap weekdays with at least one attempt, vs.
+    attempts on gap dates. Flag regular users with zero attempts on every gap date.
+    """
+    daily = logs.assign(D=fmt_date(logs["Date"])).groupby(["UserName", "D"]).size().unstack(fill_value=0)
+    gap_cols = [d for d in daily.columns if d in gap_dates]
+    other = daily.drop(columns=gap_cols)
+    weekday_cols = [d for d in other.columns if pd.Timestamp(d).dayofweek < 5]
+    r = pd.DataFrame({
+        "ActiveShareOtherWeekdays": (other[weekday_cols] > 0).mean(axis=1),
+        "AvgAttemptsPerActiveDay": other.sum(axis=1) / (other > 0).sum(axis=1).clip(lower=1),
+        "AttemptsOnGapDates": daily[gap_cols].sum(axis=1),
+        "GapDatesActive": (daily[gap_cols] > 0).sum(axis=1),
+    })
+    regular = r[r["ActiveShareOtherWeekdays"] >= 0.5]
+    flagged = regular[regular["AttemptsOnGapDates"] == 0].sort_values("ActiveShareOtherWeekdays", ascending=False)
+    typical_gap_active = regular["GapDatesActive"].median()
+
+    lines = [
+        "### Whose records were deleted?",
+        "",
+        "Test: users who log in on at least half of ordinary weekdays, but have **zero** attempts "
+        f"on all {len(gap_cols)} gap dates. (The median such regular user was active on "
+        f"{typical_gap_active:.0f} of the {len(gap_cols)} gap dates.)",
+        "",
+    ]
+    if flagged.empty:
+        return lines + ["No user matches.", ""]
+    show = flagged.reset_index().rename(columns={"index": "UserName"})
+    show = show.merge(employees[["UserName", "FirstName", "LastName", "EndDate"]], on="UserName", how="left")
+    show["EmployeeName"] = show["FirstName"] + " " + show["LastName"]
+    show["ActiveShareOtherWeekdays"] = (show["ActiveShareOtherWeekdays"] * 100).map("{:.1f}%".format)
+    show["AvgAttemptsPerActiveDay"] = show["AvgAttemptsPerActiveDay"].map("{:.1f}".format)
+    show["EndDate"] = fmt_date(show["EndDate"]).fillna("(still employed)")
+    lines += [*md_table(show[["UserName", "EmployeeName", "EndDate", "ActiveShareOtherWeekdays",
+                               "AvgAttemptsPerActiveDay", "AttemptsOnGapDates"]]), ""]
+
+    # Corroboration: hour-of-day profile of the gaps vs. the top suspect's own logins.
+    top = show["UserName"].iloc[0]
+    s = logs.sort_values("LogEntry").reset_index(drop=True)
+    gap_hours = s.loc[s["LogEntry"].diff() > 1, "LoginTime"].str[:2].astype(int)
+    user_hours = logs.loc[logs["UserName"] == top, "LoginTime"].str[:2].astype(int)
+    all_hours = logs["LoginTime"].str[:2].astype(int)
+    hours = range(24)
+    prof = pd.DataFrame({
+        "Gaps": gap_hours.value_counts(normalize=True).reindex(hours, fill_value=0),
+        top: user_hours.value_counts(normalize=True).reindex(hours, fill_value=0),
+        "All users": all_hours.value_counts(normalize=True).reindex(hours, fill_value=0),
+    }) * 100
+    chart_name = "chart_gap_hour_profile.png"
+    fig, ax = plt.subplots(figsize=(9, 4.5))
+    ax.plot(prof.index, prof["Gaps"], color="#d64545", linewidth=2.5, marker="o", label="Where the gaps are")
+    ax.plot(prof.index, prof[top], color="#2a6fdb", linewidth=2, marker="s", label=f"{top}'s own logins")
+    ax.plot(prof.index, prof["All users"], color="#9aa5b1", linewidth=1.5, linestyle="--", label="All users' logins")
+    ax.set_xticks(list(hours))
+    ax.set_xlabel("Hour of day")
+    ax.set_ylabel("% of events in that hour")
+    ax.set_title(f"Time of day: missing records vs. {top}'s login pattern")
+    ax.legend(frameon=False)
+    ax.spines[["top", "right"]].set_visible(False)
+    fig.tight_layout()
+    fig.savefig(ROOT / chart_name, dpi=150)
+    plt.close(fig)
+
+    corr = prof["Gaps"].corr(prof[top])
+    corr_all = prof["Gaps"].corr(prof["All users"])
+    lines += [
+        f"Time-of-day check: the hour-of-day profile of the gaps correlates **{corr:.2f}** with "
+        f"{top}'s own login hours, vs. {corr_all:.2f} with all users' login hours. "
+        f"{(gap_hours < 11).sum()} of {len(gap_hours)} gaps fall before 11:00; "
+        f"{(user_hours < 11).sum()} of {top}'s {len(user_hours):,} logins do.",
+        "",
+        f"![Hour-of-day profile of the gaps vs. {top}'s logins]({chart_name})",
+        "",
+    ]
+    return lines
+
+
 def main():
     logs, employees = load_data()
     lines = ["# FACTS", "", "_Generated by `bot.py` — do not edit by hand. Rerun `python3 bot.py` to refresh._", ""]
@@ -318,6 +436,9 @@ def main():
     lines += post_termination_logins(logs, employees)
     lines += inactive_accounts(logs, employees)
     lines += non_employee_logins(logs, employees)
+    part4, gap_dates = missing_log_entries(logs)
+    lines += part4
+    lines += deletion_suspects(logs, employees, gap_dates)
     FACTS_PATH.write_text("\n".join(lines))
     print(f"Wrote {FACTS_PATH}")
 

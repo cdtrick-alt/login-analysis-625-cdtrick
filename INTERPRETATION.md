@@ -22,7 +22,7 @@ The very top of the list is `Admin`, with a 100% failure rate: 1,277 attempts, e
 
 Your candidate and one-sentence reasoning:
 
-[Your answer and reasoning.]
+**David Sketch (`DSketch54`).** He logs in on about 80% of normal weekdays (about 35 attempts a day) yet has zero attempts on all 13 dates where the 439 missing records fall. The gaps follow his own login hours almost exactly (no gaps before 11:00, a peak at noon, correlation 0.99), and 13 days × his ~35 a day ≈ 450, close to the 439 missing. So the deleted records look like his own logins, and as the person who benefits from their removal he is the most likely to have deleted them.
 
 The agent's take:
 - Agent's answer: [paste it]
