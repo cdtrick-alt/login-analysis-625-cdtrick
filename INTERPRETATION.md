@@ -6,7 +6,9 @@ This file is entirely yours — `bot.py` never reads or writes it. `FACTS.md`, t
 
 ## Part 2 — Logins by day of week
 
-[Does the day-of-week pattern make sense? Does the chart make anything easier to see than the numbers alone?]
+**Does the pattern make sense?** Yes. Attempts are fairly even Monday through Friday (about 232,000–252,000 each, roughly 18–20% of the total per day) and drop sharply on the weekend: Saturday has 59,952 (4.6%) and Sunday 22,234 (1.7%). That's what you'd expect from a company on a normal Monday–Friday schedule. The one thing worth noting is that Saturday is about 2.7 times Sunday, so a meaningful number of people do some work on Saturdays. Weekend activity isn't zero, but it's small enough to be ordinary catch-up work rather than anything suspicious on its own.
+
+**Does the chart make anything easier to see?** Yes. In the table the weekday numbers all look different, and it takes some arithmetic to realize the differences between them are minor. In the chart the five weekday bars are visibly about the same height, and the weekend drop jumps out immediately: weekdays run about 4 times Saturday and 10 times Sunday. The chart also makes it clear the Saturday–Sunday difference is real and not just rounding.
 
 ## Part 3 — The failure-rate list
 
