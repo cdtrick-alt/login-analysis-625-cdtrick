@@ -87,7 +87,46 @@ Your threshold and what the bot flagged:
 **What the bot flagged:** 67 pairs, **0 of them on the same day**, all from one user: `MPiddlesden66`, alternating between Champaign, Illinois and Santa Barbara, California (about 1,780 miles) 67 times between May and November. Most switches happen overnight (about 8–16 hours apart). 44 pairs would need more than 75 mph and 23 are flagged on distance alone. No pair in the whole data set would need more than 219 mph, so nothing is physically impossible by plane. What's unreasonable is the pattern: a cross-country round trip roughly every week, usually on a red-eye. The bot also explains, without flagging, 660 jumps of about 492 miles: they involve the point (38.0, −97.0) in Kansas, the default location IP-geolocation services assign when they only know "somewhere in the U.S.", so they're location noise, not travel.
 
 The agent's take:
-- Agent's answer: [paste it]
+- Agent's answer:
+
+  > All 67 flagged pairs belong to one account: MPiddlesden66 (Marney Piddlesden, a current employee hired in 2017). No individual pair settles it. What matters is the pattern across the whole account, so I checked the full log for this user before judging pairs.
+  >
+  > What the account looks like:
+  >
+  > - Two fixed locations. The account switches back and forth between central Illinois (around 40.13, −88.28) and the Santa Barbara, California area (around 34.5, −120.1). They are about 1,780 miles apart.
+  > - It switches between days, never within one. 75 days are Illinois only, 59 are California only, and no day has both.
+  > - Both sides keep the same hours. The first login is around 07:50 in both places and the last around 23:45. The failure rates are almost the same: 12% in Illinois and 13% in California.
+  > - The Illinois side includes what looks like the company office. IP 165.254.183.26 is used by 274 different users, all in Illinois.
+  > - The California IPs are used only by this account. No other user logged in from any of them.
+  >
+  > What makes a flagged pair worth investigating:
+  >
+  > - Too fast even by plane. Allowing for airport time, 1,800 miles in under about 8–10 hours doesn't work, especially overnight.
+  > - It repeats. One trip is travel. An A→B→A→B pattern dozens of times over seven months is not.
+  > - The IPs look like real locations, not a VPN. The unexplained end uses home-internet IPs that nobody else in the company shares. A VPN or corporate network would show one exit IP shared by many users.
+  > - There's no travel to match. Check expense reports, PTO and badge records.
+  >
+  > What makes a pair explainable:
+  >
+  > - Enough time to travel. A single move with a weekend or several days in between is plausible.
+  > - A small distance. Shifts of a few miles are just imprecise IP location data. Here the Illinois coordinates vary between 40.07 and 40.13, and that's noise.
+  > - A shared exit IP. If many users show up from the same IP or city (a VPN, corporate exit point or mobile carrier), the location isn't where the person is.
+  > - It matches a known event. Examples are approved travel or a holiday trip home.
+  >
+  > Three pairs:
+  >
+  > 1. 6/13 23:10 California → 6/14 07:49 Illinois, from the office IP. 1,766 miles in 8.6 hours (204 mph). Investigate. Someone was at the shared office network the next morning, so the Illinois login looks like the real Marney. A red-eye could explain it once, but this account makes overnight switches like this dozens of times. The question is who was logging in from California the night before.
+  > 2. 6/24 17:09 Illinois → 6/28 07:52 California. 86.7 hours over a weekend (20 mph). Explainable on its own. Flying to California over a weekend is normal. I'd clear this pair if it stood alone. It only matters as part of the account's overall pattern, and it shows why speed alone isn't enough.
+  > 3. 10/4 21:36 California → 10/5 07:49 Illinois, and the Illinois attempt failed. 10.2 hours (172 mph). Investigate as part of the pattern. The trip is too fast to have been a flight, and the first attempt at the new location failed. Compare how often failures fall right after a location switch with the account's usual 12% rate. A higher rate would suggest a second person with the wrong password, rather than one person typing it wrong.
+  >
+  > Overall call: this is one finding, not 67. Most likely, two people are using one set of credentials. Someone in California works the days Marney isn't in Illinois. The other possibilities are that the California logins are a VPN or remote-desktop exit point, or that the account is compromised. A VPN is the least likely: the California IPs come from several home ISPs and nobody else at the company uses them.
+  >
+  > Next checks:
+  >
+  > - Ask IT whether those California IPs belong to a known VPN or remote-access service.
+  > - Compare the days with HR travel and PTO records and with office badge records.
+  > - Find out what the account accessed on California days.
+  > - Check the log's time zone. If timestamps are in Central time, the California side starts at about 5:50 a.m. Pacific every day, which is an odd routine for a real person there.
 - Do you agree? [yes/no, and why or why not]
 
 ## Part 7 — What we found on our own
