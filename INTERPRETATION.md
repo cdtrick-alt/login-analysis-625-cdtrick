@@ -6,25 +6,25 @@ This file is entirely yours — `bot.py` never reads or writes it. `FACTS.md`, t
 
 ## Part 2 — Logins by day of week
 
-**Does the pattern make sense?** Yes. Attempts are fairly even Monday through Friday (about 232,000–252,000 each, roughly 18–20% of the total per day) and drop sharply on the weekend: Saturday has 59,952 (4.6%) and Sunday 22,234 (1.7%). That's what you'd expect from a company on a normal Monday–Friday schedule. The one thing worth noting is that Saturday is about 2.7 times Sunday, so a meaningful number of people do some work on Saturdays. Weekend activity isn't zero, but it's small enough to be ordinary catch-up work rather than anything suspicious on its own.
+**Does the pattern make sense?** Yes. Weekdays are fairly even at 18–20% of attempts each, then logins drop sharply on Saturday (4.6%) and Sunday (1.7%), which fits a Monday–Friday company.
 
-**Does the chart make anything easier to see?** Yes. In the table the weekday numbers all look different, and it takes some arithmetic to realize the differences between them are minor. In the chart the five weekday bars are visibly about the same height, and the weekend drop jumps out immediately: weekdays run about 4 times Saturday and 10 times Sunday. The chart also makes it clear the Saturday–Sunday difference is real and not just rounding.
+**Does the chart help?** Yes. It shows at a glance that the weekday differences are minor and the weekend drop is huge, which is hard to see from the numbers alone.
 
 ## Part 3 — The failure-rate list
 
-The very top of the list is `Admin`, with a 100% failure rate: 1,277 attempts, every one of them failed. `Admin` is not a real employee on the roster. It's a generic, guessable account name of the kind attackers try first. The attempts came from 330 different IP addresses in 42 countries, mostly outside the U.S. (China, Canada, Germany and the U.K. lead), spread across the whole May–November 2022 period. A real person who forgot their password would not fail 1,277 times from hundreds of IPs worldwide. This looks like an automated brute-force or credential-guessing attack against a default admin account. No attempt succeeded, which is good, but the attempts were never blocked either. Second place, `EJeanneau51`, is also worth a look: 82% of 10,526 attempts failed, far above the 19.85% overall rate.
+At the top is `Admin`: 1,277 attempts, all failed, from 330 IPs in 42 countries. It isn't an employee, and it's the kind of generic account name attackers guess first, so this looks like an automated password-guessing attack.
 
-**Post-termination logins:** 4,595 login attempts (3,413 successful, 1,182 failed) were made by 5 employees on dates one or more days after their EndDate. Four of them (Aldington, Olech, MacMenamin, Giannoni) were terminated between late September and late November 2022 and kept logging in until the end of the data. Kameko Mathwen was terminated on 2013-09-14 but accounts for 3,255 of these attempts (2,289 successful) throughout May–November 2022.
+**Post-termination logins:** 5 former employees made 4,595 attempts (3,413 successful) after their EndDate. Most came from Kameko Mathwen, who was terminated in 2013.
 
-**Inactive accounts (30+ days, not terminated):** Of 466 non-terminated employees with at least one login, 2 had not logged in for 30 or more days as of December 1, 2022: `AFilon70` (last login 2022-08-16, 107 days) and `EJeanneau51` (last login 2022-10-17, 45 days).
+**Inactive accounts (30+ days, not terminated):** 2 employees hadn't logged in for 30+ days as of December 1, 2022: `AFilon70` (107 days) and `EJeanneau51` (45 days).
 
-**Non-employee logins:** 1,277 login attempts used a username not in the employee file, and all of them were the single username `Admin`. None succeeded; all 1,277 failed. The failures came from 42 countries, led by China (220), Canada (168), Germany (159) and the United Kingdom (96).
+**Non-employee logins:** 1,277 attempts, all by `Admin` and all failed, mostly from China, Canada, Germany and the U.K.
 
 ## Part 4 — Who deleted the records
 
 Your candidate and one-sentence reasoning:
 
-**David Sketch (`DSketch54`).** He logs in on about 80% of weekdays that aren't gap dates (about 35 attempts a day) yet has zero attempts on all 13 dates where the 439 missing records fall. The gaps follow his own login hours almost exactly (only 1 of 418 gaps falls before 11:00, a peak at noon, correlation 0.99), and 13 days × his ~35 a day ≈ 450, close to the 439 missing. So the deleted records look like his own logins, and as the person who benefits from their removal he is the most likely to have deleted them.
+**David Sketch (`DSketch54`)**: he's the only regular user with zero logins on all 13 dates with missing records, and the gaps match his usual login hours and daily volume, so the deleted records look like his.
 
 The agent's take:
 - Agent's answer:
@@ -49,15 +49,15 @@ The agent's take:
   >
   >    It's worth checking whether DSketch54 is really David's own activity or a compromised account. That would change "who deleted" from an insider to whoever controls the account.
   > 3. Ask what was on those 13 days. Something he wanted hidden happened then, such as a location, IP address or access that didn't fit. That's the reason the records were removed.
-- Do you agree? Yes. The agent independently confirmed every main point: he is the only frequent user absent on all 13 gap dates, the gaps match his login hours, and the count matches his daily volume. I also agree with its main caution: the data shows the deleted records were his, not who deleted them, so the database or admin audit trail is needed before naming him. One of its "other details" doesn't hold up, though: the log only starts on 2022-05-01, so a first login on 2022-05-04 isn't unusual for someone hired in 2017.
+- Do you agree? Yes. Its checks back up my reasoning, and it's right that the data shows whose records were deleted, not who deleted them; the admin audit trail is the next step.
 
 ## Part 5 — Holidays
 
 Your baseline/expectation and what the bot found:
 
-**Expectation:** the company is closed, so a holiday should look like a normal closed day. I used the average Sunday (717 attempts) as the "closed" baseline and the average of the same weekday on non-holiday dates (about 8,095 for a Monday, 8,004 for a Thursday) as the "open" baseline, so a holiday should be far below the open baseline and at or below the Sunday one.
+**Expectation:** a closed holiday should look like an average Sunday (717 attempts), far below a normal same weekday (about 8,000).
 
-**What the bot found:** Memorial Day (164 attempts), Labor Day (169) and Thanksgiving (180) all match that expectation: each is about 2% of a normal same-weekday and only 23–25% of a normal Sunday. Independence Day does not: 8,533 attempts, 105% of a normal Monday. 8,445 of them are on the single username `EJeanneau51`: 8,444 failed attempts from North Korea between 04:11 and 06:31 from 100 IP addresses (all in 175.45.176.x), plus one successful login at 08:24 from a US IP in Illinois. Without that user, July 4 had 88 attempts, in line with the other holidays. That burst is also why `EJeanneau51` ranked second on the Part 3 failure-rate list. Memorial Day is also one of the 13 dates with missing LogEntry numbers from Part 4.
+**What the bot found:** Memorial Day (164), Labor Day (169) and Thanksgiving (180) fit. Independence Day doesn't: 8,533 attempts, almost all of them 8,444 failed attempts on `EJeanneau51` from North Korea. Without that account, July 4 had 88.
 
 The agent's take:
 - Agent's answer:
@@ -76,15 +76,15 @@ The agent's take:
   > 4. Whether the attacker tried anything else. Search the whole log for the 175.45.176.x range and any other North Korea traffic, to see if other accounts were tried. In this log it was only this account, on this one day.
   > 5. What the company did about it. Look for an alert, a ticket or a block on that IP range. 8,444 failures from a sanctioned country should not have gone unnoticed.
   > 6. A side note: EJeanneau51's last login is 2022-10-17, more than 30 days before Dec 1. So it should also show up on your Part 3 inactive-accounts list. That's worth mentioning given the attack.
-- Do you agree? Yes. The bot's breakdown shows July 4 is one account under attack, not people working the holiday, and the missing account lockout is the real control failure. The one correction: the attempts came from 100 IPs, not 101.
+- Do you agree? Yes. July 4 is one account under attack, not people working, and the missing lockout is the real problem. One correction: 100 IPs, not 101.
 
 ## Part 6 — Travel distance
 
 Your threshold and what the bot flagged:
 
-**Expectation and rule:** using U.S. logins only, I compared each login with the same user's previous U.S. login and measured the straight-line (great-circle) distance between them, the hours in between, and the speed someone would need to travel to make both in person. I expect employees to move around their own region by car, with an occasional flight. A pair is flagged if the logins are at least 100 miles apart (below that, the imprecision of IP-based location dominates) **and** either it would need more than 75 mph door to door, so it couldn't have been driven, or it is 1,000+ miles, so it needs a flight between two logins.
+**Rule:** I compared each U.S. login with the same user's previous one. A pair is flagged if the logins are 100+ miles apart and either too fast to drive (over 75 mph) or 1,000+ miles apart (a flight).
 
-**What the bot flagged:** 67 pairs, **0 of them on the same day**, all from one user: `MPiddlesden66`, alternating between Champaign, Illinois and Santa Barbara, California (about 1,780 miles) 67 times between May and November. Most switches happen overnight (about 8–16 hours apart). 44 pairs would need more than 75 mph and 23 are flagged on distance alone. No pair in the whole data set would need more than 219 mph, so nothing is physically impossible by plane. What's unreasonable is the pattern: a cross-country round trip roughly every week, usually on a red-eye. The bot also explains, without flagging, 660 jumps of about 492 miles: they involve the point (38.0, −97.0) in Kansas, the default location IP-geolocation services assign when they only know "somewhere in the U.S.", so they're location noise, not travel.
+**What the bot flagged:** 67 pairs, 0 on the same day, all `MPiddlesden66` switching between Illinois and California about once a week, usually overnight. Nothing is impossible by plane; the repetition is what's unreasonable.
 
 The agent's take:
 - Agent's answer:
@@ -127,21 +127,14 @@ The agent's take:
   > - Compare the days with HR travel and PTO records and with office badge records.
   > - Find out what the account accessed on California days.
   > - Check the log's time zone. If timestamps are in Central time, the California side starts at about 5:50 a.m. Pacific every day, which is an odd routine for a real person there.
-- Do you agree? Yes. The data backs every account-level fact the agent cites, and its main point is the right one: this is one finding, a pattern on one account, not 67 separate travel problems. Speed alone can't decide it, as its weekend pair shows. The California IPs being used by no one else make a shared password more likely than a VPN, so I'd escalate it and check travel, PTO and badge records first.
+- Do you agree? Yes. It's one pattern on one account, not 67 problems, and the California IPs no one else uses point to a shared password more than a VPN.
 
 ## Part 7 — What we found on our own
 
-**What I looked for:** I first checked several patterns and found them normal:
-- **Time of day:** no overnight logins except the July 4 attack.
-- **Weekend activity per user:** each user's weekend share ranges from 1% to 14%, with no outliers.
-- **One-day volume spikes** compared with each person's own normal: the failure rate on spike days matches the overall rate, so these are busy days, not attacks.
-- **Month-to-month failure rates:** each user's rate is stable over time.
-- **Shared IP addresses:** the most-shared addresses are used by about 270 Illinois users each, so they're office networks.
+**What I looked for:** timing, weekend activity, one-day volume spikes, shared IPs, and how failures relate to successes. All looked normal except one thing.
 
-I then focused on how failures and successes relate. I grouped each username's failed attempts into "bursts" of consecutive failures less than 15 minutes apart, and checked whether a burst could reach 5 failures, a common lockout setting, and still be followed by a successful login.
+**What I found:** nothing locks an account after repeated failures. 793 runs of 5+ failures in a row on ordinary accounts, 698 of which then logged in. They look like people mistyping their own passwords, at normal rates and from the same IP.
 
-**What I found:** there's no sign that an account lockout control exists. Leaving out the two known attack accounts, 793 bursts on 187 ordinary usernames reached 5 or more failures. 698 of them were followed by a successful login within 15 minutes, every one from the same IP as the failures. The longest ordinary bursts were 11 failures in a row that then got in (for example, `ABragger43` and `MVedeniktov67`). The pattern itself looks innocent. The number of long bursts is at or below what you'd expect if each person mistyped at random at their own usual rate, and the success always comes from the same IP. So these look like employees mistyping their own passwords, not someone guessing them.
+**Worth escalating?** Yes, as a control gap: the same missing lockout let the July 4 attack try 8,444 passwords.
 
-**Worth escalating?** Yes, but as a control finding, not an incident. The same missing lockout let the July 4 attack on `EJeanneau51` try 8,444 passwords without stopping. Ordinary users show that nothing stops a password guesser after 5, 10 or more tries on any account.
-
-**One additional check:** get the system's actual authentication configuration, meaning its lockout threshold, lockout duration and rate limiting, to confirm whether lockout is disabled or set very high. If it's disabled, that's a SOC 2 finding on its own.
+**One additional check:** the system's actual lockout and rate-limit settings.
