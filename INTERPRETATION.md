@@ -1,8 +1,7 @@
 # Findings and Interpretation
 
-**Course/NetID:** [fill in, e.g. "ACC 625, jsmith22"]
+**Course/NetID:** ACC625,Cdtrick
 
-This file is entirely yours — `bot.py` never reads or writes it. `FACTS.md`, the CSVs, and the charts are the computed half of this lab; this file is the judgment half. Replace every bracketed placeholder below with your actual answer. A few sentences per item is normally enough.
 
 ## Part 2 — Logins by day of week
 
