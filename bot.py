@@ -701,6 +701,149 @@ def travel_distance_flags(logs):
     ]
 
 
+LOCKOUT_THRESHOLD = 5        # a common account-lockout setting: lock after 5 failures in a row
+BURST_WINDOW_MIN = 15        # failures more than this far apart start a new burst (lockouts reset)
+KNOWN_ATTACKS = ("Admin", "EJeanneau51")  # already covered in Parts 3 and 5
+
+
+def failure_bursts(logs):
+    """Part 7: does anything lock an account after repeated failed logins?
+
+    A "burst" is a run of consecutive failed attempts on one username, each within
+    BURST_WINDOW_MIN minutes of the previous one. For every burst we record its length,
+    whether the very next attempt on that username (within the window) succeeded, and
+    whether that success came from the same IP as the failures. If a lockout control
+    existed, no burst could reach LOCKOUT_THRESHOLD failures and then succeed.
+    The two known attack accounts are reported separately so they don't drive the result.
+    """
+    s = logs.copy()
+    s["Timestamp"] = pd.to_datetime(s["Date"].dt.strftime("%Y-%m-%d") + " " + s["LoginTime"])
+    s = s.sort_values(["UserName", "Timestamp", "LogEntry"]).reset_index(drop=True)
+    s["Fail"] = s["LoginSuccess"] == "Failure"
+    same_user = s["UserName"] == s["UserName"].shift()
+    close = (s["Timestamp"] - s["Timestamp"].shift()) <= pd.Timedelta(minutes=BURST_WINDOW_MIN)
+    continues = same_user & close & s["Fail"] & s["Fail"].shift(fill_value=False)
+    s["Burst"] = (~continues).cumsum()
+
+    fails = s[s["Fail"]]
+    bursts = fails.groupby("Burst").agg(
+        UserName=("UserName", "first"),
+        Length=("Fail", "size"),
+        Start=("Timestamp", "first"),
+        End=("Timestamp", "last"),
+        FailIPs=("IPAddress", "nunique"),
+        LastIP=("IPAddress", "last"),
+        LastRow=("LogEntry", "size"),
+    )
+    last_pos = fails.groupby("Burst").apply(lambda g: g.index[-1], include_groups=False)
+    nxt = s.reindex(last_pos.values + 1).set_index(last_pos.index)
+    follows = (
+        (nxt["UserName"] == bursts["UserName"])
+        & ~nxt["Fail"].fillna(True).astype(bool)
+        & ((nxt["Timestamp"] - bursts["End"]) <= pd.Timedelta(minutes=BURST_WINDOW_MIN))
+    )
+    bursts["ThenSucceeded"] = follows
+    bursts["SuccessSameIP"] = follows & (nxt["IPAddress"] == bursts["LastIP"])
+    bursts["MinutesToSuccess"] = ((nxt["Timestamp"] - bursts["End"]).dt.total_seconds() / 60).where(follows).round(1)
+
+    ordinary = bursts[~bursts["UserName"].isin(KNOWN_ATTACKS)]
+    attacks = bursts[bursts["UserName"].isin(KNOWN_ATTACKS)].sort_values("Length", ascending=False)
+    over = ordinary[ordinary["Length"] >= LOCKOUT_THRESHOLD]
+    got_in = over[over["ThenSucceeded"]]
+
+    # Length distribution, with what independent random typos would predict: each
+    # user's attempts fail independently at that user's own failure rate p_u, so a
+    # burst has length k with probability (1 - p_u) * p_u**(k-1). Summed over users.
+    dist = ordinary["Length"].value_counts().sort_index()
+    ord_logs = s[~s["UserName"].isin(KNOWN_ATTACKS)]
+    p_user = ord_logs.groupby("UserName")["Fail"].mean()
+    n_user = ordinary.groupby("UserName").size()
+    pu = p_user.reindex(n_user.index)
+    expected = pd.Series({k: float((n_user * (1 - pu) * pu ** (k - 1)).sum()) for k in dist.index})
+
+    chart_name = "chart_failure_bursts.png"
+    fig, ax = plt.subplots(figsize=(9, 4.8))
+    colors = ["#9aa5b1" if k < LOCKOUT_THRESHOLD else "#d64545" for k in dist.index]
+    bars = ax.bar(dist.index, dist.values, color=colors, label="Observed bursts (ordinary users)")
+    ax.bar_label(bars, labels=[f"{v:,}" for v in dist.values], label_type="center", fontsize=8,
+                 color="white", fontweight="bold")
+    ax.plot(expected.index, expected.values, "o--", color="#2a6fdb", markersize=4, linewidth=1,
+            label="Expected if failures were random typos at each user's own rate")
+    ax.axvline(LOCKOUT_THRESHOLD - 0.5, color="#333", linewidth=1)
+    ax.text(LOCKOUT_THRESHOLD - 0.35, dist.max() * 0.4,
+            f"A {LOCKOUT_THRESHOLD}-failure lockout\nwould stop everything\nto the right of this line\n"
+            f"({len(over):,} bursts, {len(got_in):,} then got in)", fontsize=8, va="top")
+    ax.set_yscale("log")
+    ax.set_xticks(list(dist.index))
+    ax.set_xlabel(f"Consecutive failed attempts on one username (each within {BURST_WINDOW_MIN} min of the last)")
+    ax.set_ylabel("Number of bursts (log scale)")
+    ax.set_title("Failed-login bursts: nothing locks the account")
+    ax.legend(frameon=False, fontsize=8, loc="upper right")
+    ax.spines[["top", "right"]].set_visible(False)
+    fig.tight_layout()
+    fig.savefig(ROOT / chart_name, dpi=150)
+    plt.close(fig)
+
+    table = pd.DataFrame({
+        "BurstLength": dist.index,
+        "Observed": dist.values,
+        "ExpectedIfRandom": expected.round(0).astype(int).values,
+        "ThenSucceeded": [int(ordinary.loc[ordinary["Length"] == k, "ThenSucceeded"].sum()) for k in dist.index],
+    })
+    top = (
+        over.groupby("UserName")
+        .agg(Bursts5Plus=("Length", "size"), Longest=("Length", "max"), ThenSucceeded=("ThenSucceeded", "sum"))
+        .sort_values(["Bursts5Plus", "Longest"], ascending=False)
+        .reset_index()
+        .head(10)
+    )
+    longest = ordinary.sort_values("Length", ascending=False).head(5).copy()
+    longest["Start"] = longest["Start"].dt.strftime("%Y-%m-%d %H:%M:%S")
+    longest["End"] = longest["End"].dt.strftime("%Y-%m-%d %H:%M:%S")
+    attacks_tbl = attacks.head(2).copy()
+    attacks_tbl["Start"] = attacks_tbl["Start"].dt.strftime("%Y-%m-%d %H:%M:%S")
+    attacks_tbl["End"] = attacks_tbl["End"].dt.strftime("%Y-%m-%d %H:%M:%S")
+    cols = ["UserName", "Length", "Start", "End", "FailIPs", "ThenSucceeded", "SuccessSameIP", "MinutesToSuccess"]
+    return [
+        "## Part 7 — Own exploration: account lockout after repeated failures",
+        "",
+        "Also checked and found normal: logins by hour of day (no overnight activity except the July 4 "
+        "attack), each user's weekend share (1%–14%, no outliers), single-day volume spikes vs. each user's "
+        "own median (the failure rate on spike days matches the overall rate, so they're busy days, not attacks), "
+        "each user's month-to-month failure rate (stable; high-failure users are consistently high), and shared IPs "
+        "(the most-shared IPs are used by ~270 Illinois users each: office networks).",
+        "",
+        f"Test: a *burst* is a run of consecutive failed attempts on one username, each within {BURST_WINDOW_MIN} "
+        f"minutes of the last. A typical lockout control locks the account after {LOCKOUT_THRESHOLD} failures in a "
+        f"row, so no burst should reach {LOCKOUT_THRESHOLD} failures and then succeed. The known attack accounts "
+        f"({', '.join(f'`{u}`' for u in KNOWN_ATTACKS)}) are excluded from the main numbers.",
+        "",
+        f"**{len(over):,} bursts of {LOCKOUT_THRESHOLD}+ failures** on {over['UserName'].nunique()} ordinary "
+        f"usernames; **{len(got_in):,} of them were followed by a successful login** within {BURST_WINDOW_MIN} "
+        f"minutes, {int(got_in['SuccessSameIP'].sum()):,} of those from the same IP as the failures. "
+        f"Longest ordinary burst: {int(ordinary['Length'].max())} failures.",
+        "",
+        "Burst lengths, ordinary users, vs. what independent random typos would produce:",
+        "",
+        *md_table(table),
+        "",
+        "Users with the most 5+ bursts:",
+        "",
+        *md_table(top),
+        "",
+        "Longest ordinary bursts:",
+        "",
+        *md_table(longest[cols]),
+        "",
+        "For comparison, the known attack accounts:",
+        "",
+        *md_table(attacks_tbl[cols]),
+        "",
+        f"![Failed-login burst lengths vs. what random typos predict]({chart_name})",
+        "",
+    ]
+
+
 def main():
     logs, employees = load_data()
     lines = ["# FACTS", "", "_Generated by `bot.py` — do not edit by hand. Rerun `python3 bot.py` to refresh._", ""]
@@ -715,6 +858,7 @@ def main():
     lines += deletion_suspects(logs, employees, gap_dates)
     lines += holiday_logins(logs)
     lines += travel_distance_flags(logs)
+    lines += failure_bursts(logs)
     FACTS_PATH.write_text("\n".join(lines))
     print(f"Wrote {FACTS_PATH}")
 

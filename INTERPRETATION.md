@@ -131,4 +131,17 @@ The agent's take:
 
 ## Part 7 — What we found on our own
 
-[What did you look for? What (if anything) did you find? Do you think it's worth escalating? What's one additional check that would help you decide?]
+**What I looked for:** I first checked several patterns and found them normal:
+- **Time of day:** no overnight logins except the July 4 attack.
+- **Weekend activity per user:** each user's weekend share ranges from 1% to 14%, with no outliers.
+- **One-day volume spikes** compared with each person's own normal: the failure rate on spike days matches the overall rate, so these are busy days, not attacks.
+- **Month-to-month failure rates:** each user's rate is stable over time.
+- **Shared IP addresses:** the most-shared addresses are used by about 270 Illinois users each, so they're office networks.
+
+I then focused on how failures and successes relate. I grouped each username's failed attempts into "bursts" of consecutive failures less than 15 minutes apart, and checked whether a burst could reach 5 failures, a common lockout setting, and still be followed by a successful login.
+
+**What I found:** there's no sign that an account lockout control exists. Leaving out the two known attack accounts, 793 bursts on 187 ordinary usernames reached 5 or more failures. 698 of them were followed by a successful login within 15 minutes, every one from the same IP as the failures. The longest ordinary bursts were 11 failures in a row that then got in (for example, `ABragger43` and `MVedeniktov67`). The pattern itself looks innocent. The number of long bursts is at or below what you'd expect if each person mistyped at random at their own usual rate, and the success always comes from the same IP. So these look like employees mistyping their own passwords, not someone guessing them.
+
+**Worth escalating?** Yes, but as a control finding, not an incident. The same missing lockout let the July 4 attack on `EJeanneau51` try 8,444 passwords without stopping. Ordinary users show that nothing stops a password guesser after 5, 10 or more tries on any account.
+
+**One additional check:** get the system's actual authentication configuration, meaning its lockout threshold, lockout duration and rate limiting, to confirm whether lockout is disabled or set very high. If it's disabled, that's a SOC 2 finding on its own.

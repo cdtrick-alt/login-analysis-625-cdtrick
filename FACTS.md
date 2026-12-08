@@ -279,3 +279,61 @@ First 10 flagged pairs:
 Not flagged, but explained: 660 pairs of 100+ miles involve the point (38.0, -97.0), the default location IP-geolocation services give when they only know "somewhere in the U.S." (it is in Kansas). Those jumps are imprecise location data, not travel, and none needs more than 61 mph.
 
 ![Distance vs. time between consecutive U.S. logins; flagged pairs in red](chart_travel_distance.png)
+
+## Part 7 — Own exploration: account lockout after repeated failures
+
+Also checked and found normal: logins by hour of day (no overnight activity except the July 4 attack), each user's weekend share (1%–14%, no outliers), single-day volume spikes vs. each user's own median (the failure rate on spike days matches the overall rate, so they're busy days, not attacks), each user's month-to-month failure rate (stable; high-failure users are consistently high), and shared IPs (the most-shared IPs are used by ~270 Illinois users each: office networks).
+
+Test: a *burst* is a run of consecutive failed attempts on one username, each within 15 minutes of the last. A typical lockout control locks the account after 5 failures in a row, so no burst should reach 5 failures and then succeed. The known attack accounts (`Admin`, `EJeanneau51`) are excluded from the main numbers.
+
+**793 bursts of 5+ failures** on 187 ordinary usernames; **698 of them were followed by a successful login** within 15 minutes, 698 of those from the same IP as the failures. Longest ordinary burst: 11 failures.
+
+Burst lengths, ordinary users, vs. what independent random typos would produce:
+
+| BurstLength | Observed | ExpectedIfRandom | ThenSucceeded |
+|---|---|---|---|
+| 1 | 150244 | 147640 | 139306 |
+| 2 | 30917 | 32087 | 28357 |
+| 3 | 7347 | 8175 | 6679 |
+| 4 | 2022 | 2322 | 1814 |
+| 5 | 548 | 717 | 490 |
+| 6 | 175 | 239 | 151 |
+| 7 | 47 | 85 | 40 |
+| 8 | 11 | 33 | 8 |
+| 9 | 8 | 14 | 7 |
+| 10 | 2 | 6 | 0 |
+| 11 | 2 | 3 | 2 |
+
+Users with the most 5+ bursts:
+
+| UserName | Bursts5Plus | Longest | ThenSucceeded |
+|---|---|---|---|
+| ABragger43 | 56 | 11 | 47 |
+| EDoveston85 | 28 | 9 | 28 |
+| DElson29 | 26 | 7 | 26 |
+| LEvennett22 | 23 | 8 | 22 |
+| AAkett29 | 21 | 7 | 20 |
+| GDunstone64 | 21 | 7 | 16 |
+| MVedeniktov67 | 20 | 11 | 19 |
+| JGuerra86 | 16 | 10 | 13 |
+| EMaclaine19 | 15 | 9 | 12 |
+| CFilyakov36 | 15 | 6 | 15 |
+
+Longest ordinary bursts:
+
+| UserName | Length | Start | End | FailIPs | ThenSucceeded | SuccessSameIP | MinutesToSuccess |
+|---|---|---|---|---|---|---|---|
+| ABragger43 | 11 | 2022-06-23 06:58:22 | 2022-06-23 07:01:49 | 1 | True | True | 0.3 |
+| MVedeniktov67 | 11 | 2022-09-29 14:15:10 | 2022-09-29 14:20:14 | 1 | True | True | 0.1 |
+| JGuerra86 | 10 | 2022-05-17 14:04:58 | 2022-05-17 14:07:54 | 1 | False | False |  |
+| ABragger43 | 10 | 2022-08-23 07:47:48 | 2022-08-23 07:51:07 | 1 | False | False |  |
+| STattershaw49 | 9 | 2022-11-04 12:19:19 | 2022-11-04 12:23:08 | 1 | True | True | 0.6 |
+
+For comparison, the known attack accounts:
+
+| UserName | Length | Start | End | FailIPs | ThenSucceeded | SuccessSameIP | MinutesToSuccess |
+|---|---|---|---|---|---|---|---|
+| EJeanneau51 | 8444 | 2022-07-04 04:11:00 | 2022-07-04 06:31:43 | 100 | False | False |  |
+| Admin | 4 | 2022-05-06 12:43:58 | 2022-05-06 13:01:56 | 4 | False | False |  |
+
+![Failed-login burst lengths vs. what random typos predict](chart_failure_bursts.png)
